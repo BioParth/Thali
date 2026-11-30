@@ -1,0 +1,20 @@
+name: Build food database
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download USDA + IFCT data and build db.json
+        run: python3 build_foods.py
+      - name: Save db.json to the repository
+        run: |
+          git config user.name "thali-bot"
+          git config user.email "thali-bot@users.noreply.github.com"
+          git add db.json
+          git commit -m "Build food database" || echo "No changes"
+          git push
