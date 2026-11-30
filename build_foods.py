@@ -10,7 +10,8 @@ To test with files already on disk: LOCAL_DIR=/path python3 tools/build_foods.py
 """
 import csv, io, json, os, re, statistics, sys, urllib.request, zipfile
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "db.json")
+_HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.environ.get("OUT") or os.path.join(os.path.dirname(_HERE) if os.path.basename(_HERE) == "tools" else os.getcwd(), "db.json")
 LOCAL = os.environ.get("LOCAL_DIR")
 
 USDA = [
@@ -169,7 +170,12 @@ def ifct_rows(text):
     rdr = csv.DictReader(io.StringIO(text))
     hdr = [h.strip() for h in (rdr.fieldnames or [])]
     log("IFCT columns (first 60):", hdr[:60])
-    H = {h.lower(): h for h in hdr}
+    # Headers may be plain codes ("enerc") or "Description; code" ("Ascorbic acids (C); vitc")
+    H = {}
+    for h in hdr:
+        code = h.split(";")[-1].strip().lower()
+        H.setdefault(code, h)
+        H.setdefault(h.strip().lower(), h)
     def col(*names):
         for n in names:
             if n in H: return H[n]
