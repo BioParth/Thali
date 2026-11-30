@@ -1,0 +1,60 @@
+{
+  "name": "Thali — food log",
+  "short_name": "Thali",
+  "description": "Offline food log with calories, macros and vitamins",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#EDF2EE",
+  "theme_color": "#2E6A4E",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Log breakfast",
+      "short_name": "Breakfast",
+      "url": "./?add=Breakfast",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Log lunch",
+      "short_name": "Lunch",
+      "url": "./?add=Lunch",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Log dinner",
+      "short_name": "Dinner",
+      "url": "./?add=Dinner",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ]
+}

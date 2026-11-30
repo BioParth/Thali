@@ -1,0 +1,24 @@
+THALI — setup on GitHub (free, about 15 minutes, easiest on a laptop)
+
+1. Make a free account at github.com.
+2. Click + (top right) > New repository. Name: thali. Choose Public. Click Create repository.
+   (Already made it last time? Just open that repository.)
+3. Click "uploading an existing file" (or Add file > Upload files).
+   Drag in everything from this folder EXCEPT build-foods.yml:
+   index.html, foods.js, sw.js, manifest.webmanifest, icon-192.png, icon-512.png, SETUP.txt, and the tools folder.
+   Click Commit changes.
+4. Add the database builder:
+   Add file > Create new file. In the name box type exactly:
+       .github/workflows/build-foods.yml
+   Open build-foods.yml from this folder in any text editor (Notepad / TextEdit), copy everything, paste it in.
+   Click Commit changes.
+5. Build the database: click the Actions tab > "Build food database" (left side) > Run workflow > Run workflow.
+   Wait about 5 minutes for the green tick. It downloads USDA FoodData Central and IFCT 2017
+   and saves db.json into your repository. Re-run it any time to refresh.
+6. Turn on the website: Settings > Pages > Source: Deploy from a branch > Branch: main, folder: / (root) > Save.
+   After a minute or two your app is at https://YOUR-USERNAME.github.io/thali/
+7. On your Android phone, open that link in Chrome > menu (three dots) > Install app.
+   Open it once while online so it saves the database, then it works offline.
+
+Check it worked: in the app, Profile tab > Food database should say about 14,000 foods.
+If the workflow shows a red X, open it, copy the log, and send it to Claude.
