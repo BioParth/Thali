@@ -210,6 +210,11 @@ def ifct_rows(text):
     over = [1 for r in raw if num(r, pick["omega3_g"]) > num(r, pick["fat_g"]) * 1.05 and num(r, pick["omega3_g"]) > 0]
     withala = [1 for r in raw if num(r, pick["omega3_g"]) > 0]
     ala_mg = bool(withala) and len(over) > 0.2 * len(withala)
+    # Micronutrient units: this IFCT release stores everything in grams per 100 g.
+    # Iron is a reliable tell: foods carry ~0.1–20 mg; in grams that's < 0.05.
+    irons = [num(r, pick["iron_mg"]) for r in raw if num(r, pick["iron_mg"]) > 0]
+    grams = bool(irons) and statistics.median(irons) < 0.05
+    log(f"IFCT micronutrients in {'grams (converting to mg/mcg)' if grams else 'mg/mcg as-is'}; median iron {statistics.median(irons) if irons else 0}")
     log(f"IFCT: {len(raw)} rows, energy/macros ratio {statistics.median(ratios) if ratios else 0:.2f} -> {'kJ' if kj else 'kcal'}, omega-3 in {'mg' if ala_mg else 'g'}")
     rows = []
     for r in raw:
@@ -226,6 +231,8 @@ def ifct_rows(text):
                 v = num(r, pick.get(c))
                 if c == "kcal" and kj: v /= 4.184
                 if c == "omega3_g" and ala_mg: v /= 1000.0
+            if grams and c.endswith("_mg"): v *= 1000.0
+            if grams and c.endswith("_mcg"): v *= 1e6
             vals.append(v)
         if vals[0] <= 0: continue
         g = code[:1].upper()
@@ -235,6 +242,19 @@ def ifct_rows(text):
         if g in ("N", "O") and "m" not in flags: flags += "m"
         if g in ("P", "Q", "R", "S") and "f" not in flags: flags += "f"
         rows.append([name + " (raw)" if "raw" not in name.lower() and g in "ABCDEFH" else name, "IFCT", flags, "100 g=100"] + [rnd(v) for v in vals] + [code])
+    # Sanity report: median of non-zero values per nutrient vs. a plausible range for 100 g of typical foods
+    RANGE = {"kcal":(40,450),"protein_g":(1,25),"carbs_g":(2,75),"fat_g":(0.2,20),"fiber_g":(0.5,20),"sugar_g":(0.3,30),
+             "sodium_mg":(2,400),"potassium_mg":(80,900),"calcium_mg":(8,300),"iron_mg":(0.3,8),"magnesium_mg":(8,200),
+             "zinc_mg":(0.2,5),"vitA_mcg":(0.5,600),"vitC_mg":(0.3,80),"vitD_mcg":(0.01,15),"vitE_mg":(0.05,8),
+             "vitK_mcg":(0.3,300),"b12_mcg":(0.05,10),"folate_mcg":(3,250),"omega3_g":(0.002,2)}
+    bad = []
+    for j, c in enumerate(COLS):
+        nz = [r[4 + j] for r in rows if r[4 + j] > 0]
+        if not nz: log(f"  IFCT {c:13s} no data"); continue
+        med = statistics.median(nz); lo, hi = RANGE[c]; ok = lo <= med <= hi
+        if not ok: bad.append(c)
+        log(f"  IFCT {c:13s} median {med:<10g} expected {lo}-{hi}  {'ok' if ok else '⚠ CHECK'}")
+    log("IFCT unit check: " + ("ALL OK" if not bad else "⚠ CHECK " + ", ".join(bad)))
     return rows
 
 def main():
