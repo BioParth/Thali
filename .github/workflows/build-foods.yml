@@ -10,7 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Download USDA + IFCT data and build db.json
-        run: python3 build_foods.py
+                run: python3 build_foods.py && (test -f db.json || cp ../db.json db.json)
       - name: Save db.json to the repository
         run: |
           git config user.name "thali-bot"
