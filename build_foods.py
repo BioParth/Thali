@@ -199,12 +199,18 @@ def ifct_rows(text):
         except ValueError:
             m = re.match(r"[-\d.]+", str(r.get(c, "")).strip())
             return float(m.group()) if m else 0.0
-    # Unit sanity: IFCT energy is in kJ; fatty acids are often mg/100 g
-    energies = [num(r, pick["kcal"]) for r in raw if num(r, pick["kcal"]) > 0]
-    kj = bool(energies) and statistics.median(energies) > 700
-    ala = [num(r, pick["omega3_g"]) for r in raw if num(r, pick["omega3_g"]) > 0]
-    ala_mg = bool(ala) and statistics.median(ala) > 20
-    log(f"IFCT: {len(raw)} rows, energy in {'kJ' if kj else 'kcal'}, omega-3 in {'mg' if ala_mg else 'g'}")
+    # Unit sanity, checked against the food's own macros rather than guessed:
+    # energy ~ 4*protein + 4*carbs + 9*fat when in kcal, ~4.18x that when in kJ
+    ratios = []
+    for r in raw:
+        e = num(r, pick["kcal"]); m = 4*num(r, pick["protein_g"]) + 4*num(r, pick["carbs_g"]) + 9*num(r, pick["fat_g"])
+        if e > 0 and m > 20: ratios.append(e / m)
+    kj = bool(ratios) and statistics.median(ratios) > 2.5
+    # ALA can't exceed total fat when both are in grams; if it often does, it's in mg
+    over = [1 for r in raw if num(r, pick["omega3_g"]) > num(r, pick["fat_g"]) * 1.05 and num(r, pick["omega3_g"]) > 0]
+    withala = [1 for r in raw if num(r, pick["omega3_g"]) > 0]
+    ala_mg = bool(withala) and len(over) > 0.2 * len(withala)
+    log(f"IFCT: {len(raw)} rows, energy/macros ratio {statistics.median(ratios) if ratios else 0:.2f} -> {'kJ' if kj else 'kcal'}, omega-3 in {'mg' if ala_mg else 'g'}")
     rows = []
     for r in raw:
         name = (r.get(namec) or "").strip()
@@ -265,9 +271,9 @@ def main():
     with open(OUT, "w", encoding="utf-8") as fh:
         json.dump(out, fh, ensure_ascii=False, separators=(",", ":"))
     log("Done:", counts, "total", len(all_rows), "->", os.path.getsize(OUT) // 1024, "KB")
-    for probe in ("Rice, white", "Chickpeas", "Milk, whole", "Spinach, raw", "Salt, table"):
+    for probe in ("Rice, white", "Chickpeas", "Milk, whole", "Spinach, raw", "Salt, table", "Rice, raw", "Bengal gram", "Spinach (raw)", "Amaranth", "Milk, Cow"):
         hit = next((r for r in all_rows if r[1].startswith(probe)), None)
-        if hit: log("  check:", hit[1], "| kcal", hit[5], "| protein", hit[6], "| sodium", hit[11], "| units", hit[4][:60])
+        if hit: log("  check:", hit[1], "[" + hit[2] + "]", "| kcal", hit[5], "| protein", hit[6], "| fat", hit[8], "| sodium", hit[11], "| iron", hit[14], "| vitC", hit[18], "| omega3", hit[24], "| units", hit[4][:40])
 
 if __name__ == "__main__":
     main()
