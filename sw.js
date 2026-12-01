@@ -1,5 +1,5 @@
 // Thali service worker: works offline, picks up updates when online.
-const CACHE = "thali-v4";
+const CACHE = "thali-v7";
 const CORE = ["./", "./index.html", "./foods.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(async c => {
