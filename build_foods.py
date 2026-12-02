@@ -29,7 +29,7 @@ IFCT_URLS = [
 
 # Our columns and their target units
 COLS = ["kcal","protein_g","carbs_g","fat_g","fiber_g","sugar_g","sodium_mg","potassium_mg","calcium_mg","iron_mg",
-        "magnesium_mg","zinc_mg","vitA_mcg","vitC_mg","vitD_mcg","vitE_mg","vitK_mcg","b12_mcg","folate_mcg","omega3_g"]
+        "magnesium_mg","zinc_mg","vitA_mcg","vitC_mg","vitD_mcg","vitE_mg","vitK_mcg","b12_mcg","folate_mcg","omega3_g","satfat_g","epadha_g","addsug_g"]
 TARGET_UNIT = {c: c.rsplit("_", 1)[1] if "_" in c else "kcal" for c in COLS}
 
 # USDA nutrient numbers, in order of preference
@@ -40,8 +40,20 @@ NUM = {
     "calcium_mg": ["301"], "iron_mg": ["303"], "magnesium_mg": ["304"], "zinc_mg": ["309"],
     "vitA_mcg": ["320"], "vitC_mg": ["401"], "vitD_mcg": ["328"], "vitE_mg": ["323"], "vitK_mcg": ["430"],
     "b12_mcg": ["418"], "folate_mcg": ["435", "417", "432"],
+    "satfat_g": ["606"],
 }
-OMEGA3 = {"ala": ["851", "619"], "extra": ["629", "631", "621"]}  # ALA (or 18:3 total) + EPA + DPA + DHA
+OMEGA3 = {"ala": ["851", "619"], "epadha": ["629", "621"]}  # omega3_g = ALA (or total 18:3); epadha_g = EPA + DHA
+
+# Added sugar isn't recorded for most foods, so it is estimated from the food's name and composition
+# (the app labels it as an estimate). Milk sugar (tracks calcium) and sugar held in fibre (whole fruit) are not counted.
+SWEETS = re.compile(r"sugar|syrup|honey|candy|candies|soda|cola|soft drink|sweetened|cookie|cake|pie\b|pastry|pastries|donut|doughnut|ice cream|frozen dessert|chocolate|jam\b|jelly|marmalade|dessert|pudding|frosting|icing|sweet\b|sweets|cereal|granola|muffin|brownie|wafer|toffee|fudge|marshmallow|sherbet|sorbet|energy drink|sports drink|fruit drink|fruit punch|lemonade|condensed|halwa|jalebi|laddoo|barfi|burfi|kheer|payasam|gulab|rasgulla|chikki|ketchup|barbecue sauce", re.I)
+UNSWEET = re.compile(r"unsweetened|without added sugar|no sugar added|sugar[- ]free|diet\b", re.I)
+def est_added_sugar(name, d):
+    sug = d.get("sugar_g") or 0
+    if sug <= 0 or UNSWEET.search(name) or not SWEETS.search(name): return 0.0
+    lact = min(sug, 0.042 * (d.get("calcium_mg") or 0))
+    fruit = min(sug - lact, 3 * (d.get("fiber_g") or 0))
+    return max(0.0, sug - lact - fruit)
 
 def log(*a): print(*a, flush=True)
 
@@ -71,7 +83,8 @@ def conv(v, frm, to):
     return v * scale[frm] / scale[to]
 
 def rnd(v):
-    if v is None or v != v or v < 0: return 0
+    if v is None: return None          # unknown: the database has no value for this nutrient
+    if v != v or v < 0: return 0
     if v >= 100: return round(v)
     if v >= 10: return round(v, 1)
     if v >= 1: return round(v, 2)
@@ -149,11 +162,12 @@ def usda_rows(src, data):
             v = None
             if c == "omega3_g":
                 a = next((by[n] for n in OMEGA3["ala"] if n in by), None)
-                tot = 0.0; got = False
-                if a: tot += conv(a[0], a[1], "g"); got = True
-                for n in OMEGA3["extra"]:
-                    if n in by: tot += conv(by[n][0], by[n][1], "g"); got = True
-                v = tot if got else 0
+                v = conv(a[0], a[1], "g") if a else None
+            elif c == "epadha_g":
+                parts = [by[n] for n in OMEGA3["epadha"] if n in by]
+                v = sum(conv(p[0], p[1], "g") for p in parts) if parts else None
+            elif c == "addsug_g":
+                v = None  # estimated below
             else:
                 for n in NUM[c]:
                     if n in by:
@@ -163,7 +177,10 @@ def usda_rows(src, data):
             p, cb, ft = (vals[1] or 0), (vals[2] or 0), (vals[3] or 0)
             if p + cb + ft == 0: continue
             vals[0] = 4 * p + 4 * cb + 9 * ft
-        rows.append(["u%s" % f.get("fdcId", name), name, src, diet_flags(name, cat), portions(f)] + [rnd(v or 0) for v in vals])
+        # core values default to 0 when absent; vitamins/minerals stay None (unknown) so the app can say "data incomplete"
+        core = {"kcal", "protein_g", "carbs_g", "fat_g"}
+        vals[COLS.index("addsug_g")] = est_added_sugar(name, dict(zip(COLS, vals)))
+        rows.append(["u%s" % f.get("fdcId", name), name, src, diet_flags(name, cat), portions(f)] + [rnd(v if v is not None else (0 if c in core else None)) for c, v in zip(COLS, vals)])
     return rows
 
 def ifct_rows(text):
@@ -187,7 +204,10 @@ def ifct_rows(text):
         "magnesium_mg": col("mg"), "zinc_mg": col("zn"), "vitC_mg": col("vitc"), "vitE_mg": col("tocpha", "vite"),
         "vitK_mcg": col("vitk1", "vitk"), "b12_mcg": col("vitb12", "b12"), "folate_mcg": col("folsum", "fol", "folate"),
         "omega3_g": col("f18d3cn3", "f18d3n3", "f18d3"),
+        "satfat_g": col("fasat", "fatsat", "safa", "tsfa", "sfa"),
+        "epadha_g": None,
     }
+    epa, dha = col("f20d5cn3", "f20d5n3"), col("f22d6cn3", "f22d6n3")
     retol, cartb = col("retol"), col("cartb")
     vitd = [c for c in (col("ergcal"), col("chocal")) if c]
     log("IFCT column mapping:", {k: v for k, v in pick.items()}, "retol:", retol, "cartb:", cartb, "vitD:", vitd)
@@ -226,15 +246,22 @@ def ifct_rows(text):
             if c == "vitA_mcg":
                 v = num(r, retol) + num(r, cartb) / 12.0
             elif c == "vitD_mcg":
-                v = sum(num(r, x) for x in vitd)
+                v = sum(num(r, x) for x in vitd) if vitd else None
+            elif c == "epadha_g":
+                v = (num(r, epa) + num(r, dha)) if (epa or dha) else None
+                if v is not None and ala_mg: v /= 1000.0
+            elif c == "addsug_g":
+                v = 0.0  # IFCT foods are raw ingredients
+            elif pick.get(c) is None:
+                v = None
             else:
                 v = num(r, pick.get(c))
                 if c == "kcal" and kj: v /= 4.184
                 if c == "omega3_g" and ala_mg: v /= 1000.0
-            if grams and c.endswith("_mg"): v *= 1000.0
-            if grams and c.endswith("_mcg"): v *= 1e6
+            if v is not None and grams and c.endswith("_mg"): v *= 1000.0
+            if v is not None and grams and c.endswith("_mcg"): v *= 1e6
             vals.append(v)
-        if vals[0] <= 0: continue
+        if not vals[0] or vals[0] <= 0: continue
         g = code[:1].upper()
         flags = diet_flags(name)
         if g == "L" and "d" not in flags: flags += "d"
@@ -246,10 +273,11 @@ def ifct_rows(text):
     RANGE = {"kcal":(40,450),"protein_g":(1,25),"carbs_g":(2,75),"fat_g":(0.2,20),"fiber_g":(0.5,20),"sugar_g":(0.3,30),
              "sodium_mg":(2,400),"potassium_mg":(80,900),"calcium_mg":(8,300),"iron_mg":(0.3,8),"magnesium_mg":(8,200),
              "zinc_mg":(0.2,5),"vitA_mcg":(0.5,600),"vitC_mg":(0.3,80),"vitD_mcg":(0.01,15),"vitE_mg":(0.05,8),
-             "vitK_mcg":(0.3,300),"b12_mcg":(0.05,10),"folate_mcg":(3,250),"omega3_g":(0.002,2)}
+             "vitK_mcg":(0.3,300),"b12_mcg":(0.05,10),"folate_mcg":(3,250),"omega3_g":(0.002,2),"satfat_g":(0.02,10),"epadha_g":(0.005,3)}
     bad = []
     for j, c in enumerate(COLS):
-        nz = [r[4 + j] for r in rows if r[4 + j] > 0]
+        if c not in RANGE: continue
+        nz = [r[4 + j] for r in rows if r[4 + j] is not None and r[4 + j] > 0]
         if not nz: log(f"  IFCT {c:13s} no data"); continue
         med = statistics.median(nz); lo, hi = RANGE[c]; ok = lo <= med <= hi
         if not ok: bad.append(c)

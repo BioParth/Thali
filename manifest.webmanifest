@@ -24,6 +24,17 @@
   ],
   "shortcuts": [
     {
+      "name": "Log a glass of water",
+      "short_name": "Water",
+      "url": "./?water=250",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
       "name": "Log breakfast",
       "short_name": "Breakfast",
       "url": "./?add=Breakfast",
